@@ -84,10 +84,11 @@ def scan_inventory(
         delta = -abs(payload.quantity)
         new_quantity = previous_quantity + delta
         if new_quantity < 0:
+            wh_code = warehouse.code
             db.rollback()
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"Insufficient stock (409 Conflict): only {previous_quantity} units available in {warehouse.code}.",
+                detail=f"Insufficient stock (409 Conflict): only {previous_quantity} units available in {wh_code}.",
             )
     else:
         new_quantity = max(0, payload.quantity)
@@ -188,10 +189,12 @@ def transfer_stock(
     to_level = level_map[to_wh.id]
 
     if from_level.quantity < payload.quantity:
+        from_wh_name = from_wh.name
+        available_qty = from_level.quantity
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Insufficient stock in {from_wh.name} ({from_level.quantity} available).",
+            detail=f"Insufficient stock in {from_wh_name} ({available_qty} available).",
         )
 
     from_level.quantity -= payload.quantity
@@ -253,4 +256,5 @@ def list_movements(ctx: CurrentContext = Depends(get_current_context)):
         .limit(500)
     ).all()
     return format_movements(ctx.db, list(movements))
+
 

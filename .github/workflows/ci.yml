@@ -1,0 +1,97 @@
+﻿name: StockForge CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend-tests:
+    name: Backend Integration Tests (PostgreSQL 16 RLS + Concurrency)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres_ci_password
+          POSTGRES_DB: stockforge
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d stockforge"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      DATABASE_URL: postgresql+psycopg://stockforge_app:stockforge_app_pass@127.0.0.1:5432/stockforge
+      REDIS_URL: redis://127.0.0.1:6379/0
+      JWT_SECRET: ci_test_jwt_secret_key_minimum_32_bytes
+      REPORTS_DIR: /tmp/stockforge_ci_reports
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+
+      - name: Install WeasyPrint system libraries & psql
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            postgresql-client \
+            libcairo2 \
+            libpango-1.0-0 \
+            libpangoft2-1.0-0 \
+            libpangocairo-1.0-0 \
+            libgdk-pixbuf2.0-0 \
+            shared-mime-info \
+            fonts-dejavu-core
+
+      - name: Provision non-superuser RLS database role
+        env:
+          PGPASSWORD: postgres_ci_password
+        run: psql -h 127.0.0.1 -U postgres -d stockforge -f backend/docker/init-db.sql
+
+      - name: Install Python dependencies
+        working-directory: backend
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Run PostgreSQL RLS & concurrency test suite
+        working-directory: backend
+        run: pytest -v
+
+  frontend-build:
+    name: Frontend Typecheck & Production Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: TypeScript typecheck & Vite production build
+        working-directory: frontend
+        run: |
+          npx tsc -b --noEmit
+          npm run build
