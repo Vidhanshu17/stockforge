@@ -1,5 +1,7 @@
-﻿import logging
+import logging
+import threading
 
+from app.core.config import settings
 from app.workers.tasks import send_low_stock_alert_task
 
 logger = logging.getLogger(__name__)
@@ -13,11 +15,18 @@ def enqueue_low_stock_alert(
     current_quantity: int,
 ) -> None:
     try:
-        send_low_stock_alert_task.delay(
-            tenant_id,
-            product_id,
-            warehouse_id,
-            current_quantity,
-        )
+        if settings.USE_CELERY:
+            send_low_stock_alert_task.delay(
+                tenant_id,
+                product_id,
+                warehouse_id,
+                current_quantity,
+            )
+        else:
+            threading.Thread(
+                target=send_low_stock_alert_task,
+                args=(tenant_id, product_id, warehouse_id, current_quantity),
+                daemon=True,
+            ).start()
     except Exception:
-        logger.exception("Failed to dispatch low-stock alert to Celery")
+        logger.exception("Failed to dispatch low-stock alert")

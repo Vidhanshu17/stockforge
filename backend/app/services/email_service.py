@@ -1,4 +1,4 @@
-﻿from email.message import EmailMessage
+from email.message import EmailMessage
 from html import escape
 import smtplib
 
@@ -19,7 +19,14 @@ def send_email(
     msg.set_content(text_body)
     msg.add_alternative(html_body, subtype="html")
 
+    if not settings.SMTP_ENABLED or not settings.SMTP_HOST:
+        return
+
     with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=10) as smtp:
+        if settings.SMTP_USE_TLS:
+            smtp.starttls()
+        if settings.SMTP_USERNAME and settings.SMTP_PASSWORD:
+            smtp.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD)
         smtp.send_message(msg)
 
 

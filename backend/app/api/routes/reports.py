@@ -1,7 +1,7 @@
-﻿from datetime import datetime, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from fastapi.responses import FileResponse
 import jwt
 from sqlalchemy import select
@@ -77,6 +77,7 @@ def list_reports(ctx: CurrentContext = Depends(get_current_context)):
 )
 def generate_report(
     payload: GenerateReportRequest,
+    background_tasks: BackgroundTasks,
     ctx: CurrentContext = Depends(get_current_context),
 ):
     db = ctx.db
@@ -100,7 +101,10 @@ def generate_report(
     db.add(job)
     db.commit()
 
-    generate_pdf_report_task.delay(job.id, ctx.tenant.id)
+    if settings.USE_CELERY:
+        generate_pdf_report_task.delay(job.id, ctx.tenant.id)
+    else:
+        background_tasks.add_task(generate_pdf_report_task, job.id, ctx.tenant.id)
     return _serialize_report(job, wh_map)
 
 
@@ -145,7 +149,10 @@ def download_report_pdf(
 
 
 @router.post("/alerts/sweep", response_model=StockSweepResponseOut)
-def trigger_stock_sweep(ctx: CurrentContext = Depends(get_current_context)):
+def trigger_stock_sweep(
+    background_tasks: BackgroundTasks,
+    ctx: CurrentContext = Depends(get_current_context),
+):
     db = ctx.db
     products = {p.id: p for p in db.scalars(select(Product)).all()}
     levels = db.scalars(select(InventoryLevel)).all()
@@ -160,7 +167,10 @@ def trigger_stock_sweep(ctx: CurrentContext = Depends(get_current_context)):
     db.commit()
 
     if low_count > 0:
-        send_low_stock_digest_task.delay(ctx.tenant.id)
+        if settings.USE_CELERY:
+            send_low_stock_digest_task.delay(ctx.tenant.id)
+        else:
+            background_tasks.add_task(send_low_stock_digest_task, ctx.tenant.id)
 
     return StockSweepResponseOut(
         low_stock_found=low_count,

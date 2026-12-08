@@ -1,4 +1,6 @@
-﻿# StockForge — Multi-Tenant Warehouse & Inventory Management OS
+# StockForge — Multi-Tenant Warehouse & Inventory Management OS
+
+[![StockForge CI](https://github.com/Vidhanshu17/stockforge/actions/workflows/ci.yml/badge.svg)](https://github.com/Vidhanshu17/stockforge/actions/workflows/ci.yml)
 
 StockForge is a full-stack, multi-tenant B2B warehouse management system engineered for strict tenant isolation, concurrency-safe barcode operations, immutable audit logging, and asynchronous PDF/email workflows.
 

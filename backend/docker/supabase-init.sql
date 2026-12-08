@@ -1,0 +1,16 @@
+-- Run once in the Supabase SQL Editor (replace the password before executing)
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'stockforge_app') THEN
+    CREATE ROLE stockforge_app LOGIN PASSWORD 'REPLACE_WITH_STRONG_PASSWORD'
+      NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+  END IF;
+END
+$$;
+
+GRANT CONNECT ON DATABASE postgres TO stockforge_app;
+GRANT USAGE, CREATE ON SCHEMA public TO stockforge_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO stockforge_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO stockforge_app;
